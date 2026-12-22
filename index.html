@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funnel Window · May activation lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf7f0;color:#232943;font:17px "Segoe UI",sans-serif}main{max-width:1210px;margin:auto;padding:20px}
+header,nav,.group,.metrics,footer,.bar{display:flex;justify-content:space-between;align-items:center;gap:10px}header{padding-bottom:15px;border-bottom:1px solid #dad7d0}b{font-size:22px}i{background:#f77233;display:inline-block;width:23px;height:22px;clip-path:polygon(0 0,100% 0,65% 63%,65% 100%,35% 85%,35% 63%);margin-right:9px}button{cursor:pointer;color:inherit;font:600 16px "Segoe UI";border:none;border-radius:8px;padding:10px 16px;background:#ece9e2}button:hover{background:#ffdcb6}button[aria-pressed=true]{background:#262c49;color:white}h1{font-size:36px;margin:15px 0;letter-spacing:-1px}small,footer,th{font:14px Consolas;color:#58617b}nav{justify-content:flex-start;gap:21px}.group{gap:3px;background:#ece9e2;border-radius:10px;padding:3px}nav small{display:block;margin-bottom:6px}#lock[aria-pressed=true]{background:#106450}
+.metrics{background:#262c49;color:white;border-radius:14px;margin:18px 0 12px;padding:15px 25px;justify-content:flex-start;gap:45px}.metrics small{color:#d2d7ed;display:block}.metrics strong{font-size:32px}.metrics div{min-width:110px}aside{border-left:2px solid #ffa65b;padding:5px 22px;line-height:1.45;color:#ffe0b3}
+section{overflow:auto;border:1px solid #dad7d0;background:white;border-radius:14px}table{border-collapse:collapse;text-align:left;width:100%;white-space:nowrap}td,th{padding:10px 21px;border-bottom:1px solid #eeece7}td:first-child{font-weight:600}th{background:#f1efe8}tr:last-child td{border:none}td span{padding:4px 10px;border-radius:6px;font-size:15px;font-weight:600}.ok{background:#daf5e8;color:#09634c}.bad{background:#ffe1cf;color:#a13b14}.muted{color:#68718a;background:#f1f2f5}.focus{background:#fff5d9}footer{margin:12px 0}#error{color:#922} @media(max-width:900px){nav,header,.metrics,footer{flex-wrap:wrap}.metrics{gap:10px}aside{font-size:15px}main{padding:12px}button{padding:9px}h1{font-size:28px}}
+</style>
+<main>
+<header><b><i></i>Funnel Window</b><small>Independent PostHog experiment &nbsp; / &nbsp; Irham Shafi</small><div class="bar"><button id="load">Load JSON</button><input hidden id="file" type="file" accept=".json"><button id="reset">Reset</button></div></header>
+<h1>May signups → First activation</h1>
+<nav><div><small>Conversion limit</small><div class="group"><button id="seven">7 days</button><button id="fourteen">14 days</button></div></div>
+<div><small>Report dates · 2026 UTC</small><div class="group"><button id="may">May 1 – 31</button><button id="extend">May 1 – Jun 7</button></div></div>
+<div><small>Step 1 filter</small><div class="group"><button id="all">All signups</button><button id="lock">May signups only</button></div></div></nav>
+<div id="error" role="alert"></div>
+<div class="metrics" aria-live="polite"><div><small>Signups</small><strong id="total"></strong></div><div><small>Activated</small><strong id="wins"></strong></div><div><small>Conversion</small><strong id="rate"></strong></div><aside id="hint"></aside></div>
+<section><table><thead><tr><th>Person</th><th>Signup</th><th>Activation</th><th>Elapsed</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></section>
+<footer><span id="source"></span><span>Day-level simulation · All data stays in this browser</span></footer>
+</main>
+<script src="model.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+let input=sample,limit=7,extend=false,lock=false;
+const fmt=s=>s?new Date(s).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}):'—';
+function render(){
+ const r=analyze(input,limit,extend,lock);
+ for(const key of ['total','wins','rate'])el(key).textContent=r[key];
+ el('extend').textContent='May 1 – Jun '+limit;
+ for(const [id,v] of Object.entries({seven:limit===7,fourteen:limit===14,may:!extend,extend,all:!lock,lock}))el(id).setAttribute('aria-pressed',v);
+ el('hint').textContent=!r.total?'No signups match this selection.':r.clipped?
+ r.clipped+' timely '+(r.clipped===1?'activation falls':'activations fall')+' after May 31. Extend the report through June '+limit+' and filter step 1 to May.':
+ r.extra?r.extra+' June '+(r.extra===1?'signup':'signups')+' now included. Filter step 1 to May to keep the original cohort.':
+ extend&&lock?'The report covers the full conversion window for May signups. June entrants are excluded.':'No within-limit activations cut off in this sample.';
+ el('rows').replaceChildren();
+ for(const p of r.rows){
+  const tr=el('rows').insertRow();
+  if(p.status==='Cut off by report'||p.later&&p.eligible)tr.className='focus';
+  for(const val of [p.name,fmt(p.a),fmt(p.b),p.days===null?'—':p.days+' d'])tr.insertCell().textContent=val;
+  const tag=document.createElement('span');tag.textContent=p.status;
+  tag.className=p.status==='Converted'?'ok':p.eligible?'bad':'muted';
+  tr.insertCell().append(tag);
+ }
+ el('source').textContent=(input===sample?'Sample journeys':'Imported journeys')+' · '+input.length+' people';
+}
+for(const [id,act] of Object.entries({seven:()=>limit=7,fourteen:()=>limit=14,may:()=>extend=false,extend:()=>extend=true,all:()=>lock=false,lock:()=>lock=true,reset:()=>{input=sample;limit=7;extend=lock=false;el('error').textContent=''}}))
+ el(id).onclick=()=>{act();render()};
+el('load').onclick=()=>el('file').click();
+el('file').onchange=async e=>{
+ try{
+  const f=e.target.files[0];if(!f)return;
+  if(f.size>100000)throw Error('Maximum file size is 100 KB.');
+  const next=JSON.parse(await f.text());analyze(next);input=next;render();el('error').textContent='';
+ }catch(err){el('error').textContent='Import failed. '+err.message}
+ e.target.value='';
+};
+render();
+</script></html>
+
